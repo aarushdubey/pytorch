@@ -1370,13 +1370,16 @@ class NCCLSymmetricMemoryTest(MultiProcContinuousTest):
         if cta_policy is not None:
             opts.config.cta_policy = cta_policy
         pg = c10d.new_group(backend=backend, pg_options=opts)
-        # register_mem_pool needs a live communicator.
+        # nccl-legacy's register_mem_pool needs a live communicator.
         c10d.all_reduce(torch.ones(1, device=self.device), group=pg)
         nccl_backend = c10d.get_backend_impl(pg, self.device)
-        pool = torch.cuda.MemPool(nccl_backend.mem_allocator)
-        # Register while the pool is still empty: segments it allocates later
-        # must be window registered as well.
-        nccl_backend.register_mem_pool(pool, symm=True)
+        if backend == "nccl-legacy":
+            pool = torch.cuda.MemPool(nccl_backend.mem_allocator)
+            # Register while the pool is still empty: segments it allocates
+            # later must be window registered as well.
+            nccl_backend.register_mem_pool(pool, symm=True)
+        else:
+            pool = torch.cuda.MemPool(nccl_backend.allocator(symm=True))
         return pg, nccl_backend, pool
 
     def _profile_gpu_events(self, fn: Callable[[], None]) -> list[str]:
